@@ -4,6 +4,7 @@ import {
   Color,
   Form,
   Icon,
+  LaunchProps,
   List,
   Toast,
   closeMainWindow,
@@ -56,8 +57,9 @@ function ago(ms: number): string {
   return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
 }
 
-export default function Command() {
-  const [query, setQuery] = useState("");
+export default function Command(props: LaunchProps) {
+  // Text typed before choosing the command (fallback search, deeplink ?fallbackText=) becomes the first query.
+  const [query, setQuery] = useState(props.fallbackText ?? "");
   const [entries, setEntries] = useState<FolderEntry[]>([]);
   const [meta, setMeta] = useState<IndexMeta | undefined>();
   const [keywords, setKeywords] = useState<Map<string, string[]>>(new Map());
@@ -154,7 +156,7 @@ export default function Command() {
   ];
 
   const sectionTitle = query.trim()
-    ? `${results.length} matches`
+    ? `${results.length} ${results.length === 1 ? "match" : "matches"}`
     : results.length
       ? "Recent and frequent"
       : "Type to search";
@@ -164,6 +166,7 @@ export default function Command() {
       isLoading={loading}
       filtering={false}
       throttle
+      searchText={query}
       onSearchTextChange={setQuery}
       searchBarPlaceholder="Search folders by name, path or keyword…"
     >
