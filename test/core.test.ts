@@ -140,14 +140,21 @@ describe("indexer", () => {
     );
   }
 
-  test("excluded folders only affect their own root", async () => {
-    const r1 = mkdtempSync(join(tmpdir(), "folder-jump-r1-"));
-    const r2 = mkdtempSync(join(tmpdir(), "folder-jump-r2-"));
-    for (const r of [r1, r2]) mkdirSync(join(r, "work/inner"), { recursive: true });
-    const built = await buildIndex({ ...base, roots: [r1, r2], excluded: [join(r1, "work")], forceNode: true });
-    assert.ok(!built.paths.some((p) => p.startsWith(join(r1, "work"))));
-    assert.ok(built.paths.includes(join(r2, "work")) && built.paths.includes(join(r2, "work/inner")));
-  });
+  for (const forceNode of [true, false]) {
+    const label = forceNode ? "node scanner" : "fd scanner";
+    test(
+      `${label}: excluded folders are skipped and only affect their own root`,
+      { skip: !forceNode && !findBinary("fd") },
+      async () => {
+        const r1 = mkdtempSync(join(tmpdir(), "folder-jump-r1-"));
+        const r2 = mkdtempSync(join(tmpdir(), "folder-jump-r2-"));
+        for (const r of [r1, r2]) mkdirSync(join(r, "work/inner"), { recursive: true });
+        const built = await buildIndex({ ...base, roots: [r1, r2], excluded: [join(r1, "work")], forceNode });
+        assert.ok(!built.paths.some((p) => p.startsWith(join(r1, "work"))));
+        assert.ok(built.paths.includes(join(r2, "work")) && built.paths.includes(join(r2, "work/inner")));
+      },
+    );
+  }
 
   test("saved index round-trips and Exclude removes the folder tree from it", async () => {
     const dir = mkdtempSync(join(tmpdir(), "folder-jump-data-"));
