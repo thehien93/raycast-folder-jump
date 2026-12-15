@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { DEFAULT_IGNORE } from "../src/lib/defaults";
 import { scoreToken, wordStarts } from "../src/lib/fuzzy";
-import { buildIndex, excludePatternFor, findBinary, toEntry } from "../src/lib/indexer";
+import { buildIndex, findBinary, loadIndex, removeFromIndex, saveIndex, toEntry } from "../src/lib/indexer";
 import { searchFolders } from "../src/lib/search";
 import { emptyUsage, parseKeywords, recordPick } from "../src/lib/store";
 import { IndexMeta, SearchContext } from "../src/lib/types";
@@ -26,6 +26,10 @@ describe("fuzzy", () => {
     const subseq = s("acg", "acme-gate");
     assert.ok(exact > prefix && prefix > wordStart && wordStart > inner && inner > subseq && subseq > 0);
     assert.equal(s("xyz", "acme-gate"), -1);
+  });
+
+  test("preferring a later word start never loses a valid match", () => {
+    assert.ok(scoreToken("wkt", "webkit-kit", "webkit-kit") > 0);
   });
 
   test("camelCase initials match", () => {
@@ -70,6 +74,7 @@ describe("indexer", () => {
     respectGitignore: false,
     useZoxide: false,
     ignoreFile,
+    excluded: [] as string[],
   };
 
   for (const forceNode of [true, false]) {
@@ -114,8 +119,47 @@ describe("indexer", () => {
     assert.ok(!built.paths.some((p) => p.includes("/.")));
   });
 
-  test("exclude pattern is anchored to the containing root", () => {
-    assert.equal(excludePatternFor(join(root, "dev/app"), [root]), "/dev/app/");
+  for (const forceNode of [true, false]) {
+    const label = forceNode ? "node scanner" : "fd scanner";
+    test(
+      `${label}: a deeper "!rule" re-includes what an outer rule excluded`,
+      { skip: !forceNode && !findBinary("fd") },
+      async () => {
+        const r = mkdtempSync(join(tmpdir(), "folder-jump-neg-"));
+        mkdirSync(join(r, "a/cache/x"), { recursive: true });
+        mkdirSync(join(r, "b/cache"), { recursive: true });
+        writeFileSync(join(r, ".ignore"), "cache/\n");
+        writeFileSync(join(r, "a/.ignore"), "!cache/\n");
+        const ig = join(r, "global-ignore");
+        writeFileSync(ig, "");
+        const built = await buildIndex({ ...base, roots: [r], ignoreFile: ig, forceNode });
+        const rel = built.paths.map((p) => p.slice(r.length + 1));
+        assert.ok(rel.includes("a/cache"), `${label} should keep a/cache`);
+        assert.ok(!rel.includes("b/cache"), `${label} should skip b/cache`);
+      },
+    );
+  }
+
+  test("excluded folders only affect their own root", async () => {
+    const r1 = mkdtempSync(join(tmpdir(), "folder-jump-r1-"));
+    const r2 = mkdtempSync(join(tmpdir(), "folder-jump-r2-"));
+    for (const r of [r1, r2]) mkdirSync(join(r, "work/inner"), { recursive: true });
+    const built = await buildIndex({ ...base, roots: [r1, r2], excluded: [join(r1, "work")], forceNode: true });
+    assert.ok(!built.paths.some((p) => p.startsWith(join(r1, "work"))));
+    assert.ok(built.paths.includes(join(r2, "work")) && built.paths.includes(join(r2, "work/inner")));
+  });
+
+  test("saved index round-trips and Exclude removes the folder tree from it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "folder-jump-data-"));
+    const built = await buildIndex({ ...base, forceNode: true });
+    await Promise.all([saveIndex(dir, built), saveIndex(dir, built)]); // concurrent saves must not clash
+    const loaded = await loadIndex(dir, root);
+    assert.equal(loaded?.entries.length, built.paths.length);
+    assert.ok(loaded?.meta.signature);
+    await removeFromIndex(dir, join(root, "dev/acme-gate"), root);
+    const after = await loadIndex(dir, root);
+    assert.ok(!after?.entries.some((e) => e.path.startsWith(join(root, "dev/acme-gate"))));
+    assert.equal(after?.meta.projects[join(root, "dev/acme-gate")], undefined);
   });
 });
 
@@ -140,6 +184,7 @@ describe("search", () => {
     durationMs: 0,
     method: "node",
     roots: [home],
+    signature: "",
     count: entries.length,
     projects: {
       "/Users/me/dev/acme-gate": { README: "acme gate self-hosted access gateway and bastion platform" },

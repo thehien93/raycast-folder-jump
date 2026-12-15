@@ -20,6 +20,7 @@ async function main() {
     respectGitignore: false,
     useZoxide: true,
     ignoreFile,
+    excluded: [] as string[],
   };
   const nodeOnly = process.argv.includes("--node-only");
   const qArg = process.argv.indexOf("--queries");

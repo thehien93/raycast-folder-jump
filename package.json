@@ -2,9 +2,12 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "folder-jump",
   "title": "Folder Jump",
-  "description": "Fast, accurate folder search that also finds hidden folders (.ssh, .config), understands project keywords and learns from what you pick.",
+  "description": "Search and open folders, including hidden folders, using names, paths, project keywords, and learned picks.",
   "icon": "icon.png",
   "author": "thehien",
+  "platforms": [
+    "macOS"
+  ],
   "categories": [
     "Productivity",
     "Developer Tools",
@@ -49,7 +52,8 @@
       "description": "Comma-separated folders to index. ~ is your home folder.",
       "type": "textfield",
       "required": false,
-      "default": "~"
+      "default": "~",
+      "placeholder": "~, ~/Projects"
     },
     {
       "name": "maxDepth",
@@ -149,6 +153,7 @@
   ],
   "dependencies": {
     "@raycast/api": "1.104.25",
+    "@raycast/utils": "2.3.3",
     "ignore": "7.0.5"
   },
   "devDependencies": {
