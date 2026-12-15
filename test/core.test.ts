@@ -5,7 +5,15 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { DEFAULT_IGNORE } from "../src/lib/defaults";
 import { scoreToken, wordStarts } from "../src/lib/fuzzy";
-import { buildIndex, findBinary, loadIndex, removeFromIndex, saveIndex, toEntry } from "../src/lib/indexer";
+import {
+  buildIndex,
+  escapeGitignore,
+  findBinary,
+  loadIndex,
+  removeFromIndex,
+  saveIndex,
+  toEntry,
+} from "../src/lib/indexer";
 import { searchFolders } from "../src/lib/search";
 import { emptyUsage, parseKeywords, recordPick } from "../src/lib/store";
 import { IndexMeta, SearchContext } from "../src/lib/types";
@@ -154,6 +162,22 @@ describe("indexer", () => {
         assert.ok(built.paths.includes(join(r2, "work")) && built.paths.includes(join(r2, "work/inner")));
       },
     );
+  }
+
+  test("escapeGitignore escapes glob characters", () => {
+    assert.equal(escapeGitignore("Projects/app[1]"), "Projects/app\\[1\\]");
+    assert.equal(escapeGitignore("a*b/q?"), "a\\*b/q\\?");
+  });
+
+  for (const forceNode of [true, false]) {
+    const label = forceNode ? "node scanner" : "fd scanner";
+    test(`${label}: excluding "app[1]" does not hide "app1"`, { skip: !forceNode && !findBinary("fd") }, async () => {
+      const r = mkdtempSync(join(tmpdir(), "folder-jump-glob-"));
+      for (const d of ["app[1]/x", "app1/x", "a*b", "axb"]) mkdirSync(join(r, d), { recursive: true });
+      const built = await buildIndex({ ...base, roots: [r], excluded: [join(r, "app[1]"), join(r, "a*b")], forceNode });
+      const rel = built.paths.map((p) => p.slice(r.length + 1));
+      assert.deepEqual(rel.sort(), ["app1", "app1/x", "axb"]);
+    });
   }
 
   test("saved index round-trips and Exclude removes the folder tree from it", async () => {
