@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { DEFAULT_IGNORE } from "../src/lib/defaults";
 import { scoreToken, wordStarts } from "../src/lib/fuzzy";
+import { finderOpenArgs } from "../src/lib/finder";
 import {
   buildIndex,
   escapeGitignore,
@@ -293,5 +294,15 @@ describe("search", () => {
 
   test("no match returns nothing", () => {
     assert.equal(searchFolders(entries, "zzqqxx", ctx()).length, 0);
+  });
+});
+
+describe("finder", () => {
+  test("passes hidden folders to Finder as the folder to open", () => {
+    assert.deepEqual(finderOpenArgs("/Users/me/.ssh"), ["-b", "com.apple.finder", "/Users/me/.ssh"]);
+    assert.deepEqual(finderOpenArgs("/Users/me/a b"), ["-b", "com.apple.finder", "/Users/me/a b"]);
+  });
+  test("refuses a relative path, which open could read as an option", () => {
+    assert.throws(() => finderOpenArgs("-a"));
   });
 });
